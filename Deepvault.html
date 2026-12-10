@@ -246,6 +246,7 @@ input[type=text]{font:600 17px/1 var(--f-px);color:var(--text);background:var(--
 </div>
 <script>
 {
+const DIM=.5;/* how much of each band's ambient light reaches the unlit dungeon in play (1 = old brightness) */
 const W=48,H=32,TS=32,ESCAPE_TURNS=2000,SPAWN_EVERY=45,SPAWN_EVERY_GW=60,HEAL_EVERY=25,VIEW_RADIUS=3;
 const $=id=>document.getElementById(id);
 const rnd=n=>Math.floor(Math.random()*n), rr=(a,b)=>a+rnd(b-a+1), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), pick=a=>a[rnd(a.length)];
@@ -292,7 +293,7 @@ const VOICE={Ogre:'roar',Troll:'roar',Werebear:'roar',Warlord:'roar','Dark Warri
 const SPELLS=['Teleport','Shield','Invisibility','Light','Regeneration','Drift'];
 const SPELL_TURNS={Shield:20,Invisibility:15,Light:30,Regeneration:20};
 const SPELL_KEY={Teleport:'t',Shield:'b',Invisibility:'i',Light:'l',Regeneration:'r'};
-const SPELL_INFO={Teleport:'Random jump, breaks a lock',Shield:'Blows hurt 70% less',Invisibility:'Monsters lose you',Light:'See 3 tiles farther',Regeneration:'Heal fast, cures',Drift:'Saves you at a pit'};
+const SPELL_INFO={Teleport:'Random jump, breaks a lock',Shield:'Blows hurt 70% less',Invisibility:'Monsters lose you',Light:'See farther, spots traps',Regeneration:'Heal fast, cures',Drift:'Saves you at a pit'};
 const SPELL_PRICES={Teleport:50,Shield:40,Invisibility:60,Light:30,Regeneration:60};
 const POTION_PRICE=30,ARMOR_CAP=3,MERCHANT_CHANCE=.4;
 const MAGIC={
@@ -1260,8 +1261,10 @@ function fov(){vis=new Set();const r=viewRadius();
   if(los(S.x,S.y,x,y)){vis.add(y*W+x);L.seen[y*W+x]=1}}
  for(let i=0;i<W*H;i++){cover[i]=L.seen[i]?0:1;mem[i]=L.seen[i]&&!vis.has(i)?1:0}
  drawMini();checkSpotted()}
-function shown(m){if(m.sp==='invisible'&&mdist(m,S)>1)return false;return vis.has(m.y*W+m.x)}
-function checkSpotted(){for(const m of L.mon)if(!m.seen&&shown(m)){m.seen=true;beastNote(m.name,0);emote(m);if(m.sp!=='invisible')spotted(`${article(m.name)} ${m.name}!`)}}
+function shown(m){if(m.sp==='invisible'&&mdist(m,S)>1&&!(S.fx.Light>0))return false;return vis.has(m.y*W+m.x)}
+function checkSpotted(){for(const m of L.mon){if(S.fx.Light>0&&m.sp==='invisible'&&!m.revealed&&mdist(m,S)>1&&vis.has(m.y*W+m.x)){revealAssassin(m);glog('Your light falls on a lurking assassin!','mana')}
+  if(!m.seen&&shown(m)){m.seen=true;beastNote(m.name,0);emote(m);if(m.sp!=='invisible')spotted(`${article(m.name)} ${m.name}!`)}}
+ if(S.fx.Light>0)for(const t of L.traps)if(!t.known&&vis.has(t.y*W+t.x)){t.known=true;burst(t.x,t.y,'#ffe08a',8);glog(t.k==='pit'?'Your light shows a hidden pit!':'Your light shows a hidden rune!','mana')}}
 function emote(m,ch=1){if(Math.random()>ch||S.turn-m.emoteLast<3||emote.last===S.turn)return;const v=VOICE[m.name];if(v){emote.last=S.turn;m.emoteLast=S.turn;snd(v)}}
 
 /* ---------- turn engine ---------- */
@@ -1774,8 +1777,8 @@ const ss=(a,b,t)=>{t=clamp((t-a)/(b-a),0,1);return t*t*(3-2*t)};
 function lightPass(lights,useFog,fog,now,amb=.66){
  const img=lx.getImageData(0,0,LW,LH),d=img.data,dr=reduce?0:now/260,iz=1/zs;
  const ls=lights.filter(l=>l.x+l.r>cam.x&&l.x-l.r<cam.x+LW*iz&&l.y+l.r>cam.y&&l.y-l.r<cam.y+LH*iz);
- /* cloud colour: the band's fog lifted toward a soft lavender grey */
- const C0=fog[0]*.8+74,C1=fog[1]*.8+70,C2=fog[2]*.8+108,d1=dr*2.2|0,d2=dr*4.5|0;
+ /* cloud colour: the band's fog lifted toward a deep smoky violet */
+ const C0=fog[0]*.8+30,C1=fog[1]*.8+26,C2=fog[2]*.8+48,d1=dr*2.2|0,d2=dr*4.5|0;
  for(let py=0;py<LH;py++){const wy=cam.y+py*iz,wyi=wy|0;
   for(let px=0;px<LW;px++){const wx=cam.x+px*iz,o=(py*LW+px)*4,wxi=wx|0;
    let cvr=0,mv=0,fr=fog[0],fg=fog[1],fb=fog[2];
@@ -1793,7 +1796,7 @@ function lightPass(lights,useFog,fog,now,amb=.66){
    const cool=1-Math.min(1,w*3.2);
    let r=d[o]*Lt*(1-.14*cool)+cr,g=d[o+1]*Lt*(1-.06*cool)+cg,b=d[o+2]*Lt*(1+.22*cool)+cb+cool*8;
    if(mv>0){/* remembered tiles: readable, cool blue-violet moonlight */
-    const lum=r*.3+g*.55+b*.15,k=mv*.85;r=r*(1-k)+(lum*.62+16)*k;g=g*(1-k)+(lum*.66+18)*k;b=b*(1-k)+(lum*.9+40)*k}
+    const lum=r*.3+g*.55+b*.15,k=mv*.85;r=r*(1-k)+(lum*.42+7)*k;g=g*(1-k)+(lum*.46+9)*k;b=b*(1-k)+(lum*.66+24)*k}
    if(cvr>0){r=r*(1-cvr)+fr*cvr;g=g*(1-cvr)+fg*cvr;b=b*(1-cvr)+fb*cvr}
    d[o]=r;d[o+1]=g;d[o+2]=b}}
  lx.putImageData(img,0,0)}
@@ -1864,13 +1867,14 @@ function render(now,dt){
  if(S.webbed){lx.strokeStyle='rgba(235,235,245,.7)';lx.lineWidth=1;lx.beginPath();for(let i=0;i<4;i++){lx.moveTo(pwx+4+i*7,pwy+4);lx.lineTo(pwx+28-i*7,pwy+28)}lx.stroke()}
  if(S.stone>0){lx.fillStyle='rgba(150,150,160,.5)';lx.fillRect(Math.round(pwx)+6,Math.round(pwy)+2,20,28)}
  const fl=reduce?0:Math.sin(now/140)*3+Math.sin(now/53)*2;
- lights.push({x:pwx+16,y:pwy+16,r:(viewRadius()+2.4)*TS+(S.blade?20:0)+fl,i:S.sneak?.3:.44,c:S.blade?[64,24,0]:[38,21,3]});
+ lights.push({x:pwx+16,y:pwy+16,r:(viewRadius()+1.3)*TS+(S.blade?20:0)+fl,i:S.sneak?.36:.72,c:S.blade?[64,24,0]:[38,21,3]});
+ if(S.fx.Light>0)lights.push({x:pwx+16,y:pwy+16,r:(viewRadius()+1)*TS+fl,i:Math.min(1,S.fx.Light/4)*.3,c:[52,48,26]});
  if(S.fx.Shield>0)lights.push({x:pwx+16,y:pwy+16,r:1.6*TS,i:.1,c:[10,40,110]});
  for(const t of L.torches)lights.push({x:t.x*TS+16,y:t.y*TS+12,r:3*TS+fl,i:.3,c:[70,32,0]});
  artLights(A,L.seen,now,lights);if(L.seen[L.up.y*W+L.up.x])lights.push({x:L.up.x*TS+16,y:L.up.y*TS+6,r:2.3*TS,i:.24,c:S.depth===1?[70,66,40]:[20,30,56]});
  if(L.blade)lights.push({x:L.blade.x*TS+16,y:L.blade.y*TS+16,r:2.4*TS+fl,i:.4,c:[110,40,0]});
  if(L.shrine)lights.push({x:L.shrine.x*TS+16,y:L.shrine.y*TS+8,r:2.6*TS,i:.32,c:[70,40,110]});
- screen();lightPass(lights,true,tex.th.fog,now,tex.th.amb);world();
+ screen();lightPass(lights,true,tex.th.fog,now,tex.th.amb*DIM);world();
  if(S.blade&&!reduce&&Math.random()<.4)parts.push({x:pwx+8+Math.random()*16,y:pwy+12,vx:(Math.random()-.5)*.5,vy:-.6-Math.random()*.6,g:0,life:30,c:Math.random()<.5?'#ff8a3a':'#ffd86a'});
  if(L.shrine&&!reduce&&Math.random()<.12&&vis.has(L.shrine.y*W+L.shrine.x))parts.push({x:L.shrine.x*TS+6+Math.random()*20,y:L.shrine.y*TS+20,vx:0,vy:-.35,g:0,life:50,c:'#c9a8ff'});
  parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.life--;lx.fillStyle=p.c;lx.fillRect(Math.round(p.x),Math.round(p.y),2,2);return p.life>0});
